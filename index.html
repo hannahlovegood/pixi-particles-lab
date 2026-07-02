@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>粒子实验室 · PixiJS Particle Lab</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0b0e1a;
+    --panel: #131829;
+    --panel-2: #1a2138;
+    --line: #262e4a;
+    --text: #dfe4f5;
+    --dim: #8b93b5;
+    --accent: #ffb454;
+    --accent-2: #6ea8ff;
+  }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    display: flex;
+  }
+  /* ---------- 画布区 ---------- */
+  #stage {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+    background: radial-gradient(ellipse at 50% 60%, #10162b 0%, #0b0e1a 70%);
+  }
+  #stage canvas { display: block; position: absolute; inset: 0; }
+  #hud {
+    position: absolute; top: 10px; left: 12px;
+    font-size: 12px; color: var(--dim);
+    background: rgba(11,14,26,.55); border: 1px solid var(--line);
+    padding: 4px 10px; border-radius: 8px;
+    pointer-events: none; z-index: 2;
+    font-variant-numeric: tabular-nums;
+  }
+  #hint {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: var(--dim);
+    background: rgba(11,14,26,.55); border: 1px solid var(--line);
+    padding: 4px 12px; border-radius: 999px;
+    pointer-events: none; z-index: 2; white-space: nowrap;
+    transition: opacity .4s;
+  }
+  /* ---------- 控制面板 ---------- */
+  #panel {
+    width: 300px; flex: none;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+    padding: 16px 16px 24px;
+  }
+  h1 { font-size: 16px; letter-spacing: .5px; }
+  h1 small { display: block; font-size: 11px; color: var(--dim); font-weight: 400; margin-top: 2px; }
+  section { margin-top: 18px; }
+  h2 {
+    font-size: 12px; color: var(--dim); font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;
+  }
+  /* 预设卡 */
+  #presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .preset {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 4px; text-align: center; cursor: pointer; user-select: none;
+    transition: border-color .15s, transform .1s;
+  }
+  .preset:hover { transform: translateY(-1px); }
+  .preset.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .preset .icon { font-size: 20px; }
+  .preset .name { font-size: 12px; margin-top: 4px; }
+  /* 滑杆 */
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .row label { font-size: 12px; color: var(--dim); width: 72px; flex: none; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); min-width: 0; }
+  .row .val { font-size: 11px; color: var(--text); width: 46px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+  .row input[type=color] {
+    width: 34px; height: 24px; border: 1px solid var(--line); border-radius: 6px;
+    background: none; padding: 0; cursor: pointer; flex: none;
+  }
+  .row.disabled { opacity: .35; pointer-events: none; }
+  .checks { display: flex; gap: 16px; margin-top: 4px; }
+  .checks label { font-size: 12px; color: var(--text); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .checks input { accent-color: var(--accent); }
+  /* JSON */
+  #json {
+    width: 100%; height: 120px; resize: vertical;
+    background: var(--panel-2); color: #b6c6ee; border: 1px solid var(--line); border-radius: 8px;
+    font: 11px/1.5 "SF Mono", Menlo, Consolas, monospace; padding: 8px;
+  }
+  .btns { display: flex; gap: 8px; margin-top: 8px; }
+  .btns button {
+    flex: 1; padding: 7px 0; font-size: 12px; cursor: pointer;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    transition: border-color .15s;
+  }
+  .btns button:hover { border-color: var(--accent-2); }
+  .btns button.primary { border-color: var(--accent); color: var(--accent); }
+  #toast {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    background: var(--panel-2); border: 1px solid var(--accent); color: var(--text);
+    font-size: 12px; padding: 6px 16px; border-radius: 999px; z-index: 9;
+    opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  .note { font-size: 11px; color: var(--dim); line-height: 1.6; margin-top: 8px; }
+  .note a { color: var(--accent-2); }
+  /* ---------- 移动端 ---------- */
+  @media (max-width: 760px) {
+    body { flex-direction: column; }
+    #stage { flex: 1; min-height: 0; }
+    #panel {
+      width: 100%; max-height: 46vh; border-left: none; border-top: 1px solid var(--line);
+      padding: 12px 14px 20px;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="hud">FPS – · 粒子 –</div>
+    <div id="hint">移动鼠标看火焰跟随</div>
+  </div>
+
+  <div id="panel">
+    <h1>粒子实验室 <small>PixiJS v7 + @pixi/particle-emitter v5 · 全离线</small></h1>
+
+    <section>
+      <h2>预设</h2>
+      <div id="presets">
+        <div class="preset active" data-p="flame"><div class="icon">🔥</div><div class="name">火焰</div></div>
+        <div class="preset" data-p="snow"><div class="icon">❄️</div><div class="name">雪落</div></div>
+        <div class="preset" data-p="burst"><div class="icon">✨</div><div class="name">星尘爆发</div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>调参（实时生效）</h2>
+      <div class="row"><label>发射密度</label><input type="range" id="s-freq" min="0" max="100" value="50"><span class="val" id="v-freq"></span></div>
+      <div class="row"><label>粒子寿命</label><input type="range" id="s-life" min="20" max="900" value="70"><span class="val" id="v-life"></span></div>
+      <div class="row"><label>初速</label><input type="range" id="s-speed" min="10" max="900" value="210"><span class="val" id="v-speed"></span></div>
+      <div class="row" id="r-grav"><label>重力</label><input type="range" id="s-grav" min="-400" max="1200" value="620"><span class="val" id="v-grav"></span></div>
+      <div class="row"><label>起始大小</label><input type="range" id="s-s0" min="4" max="250" value="50"><span class="val" id="v-s0"></span></div>
+      <div class="row"><label>结束大小</label><input type="range" id="s-s1" min="4" max="250" value="115"><span class="val" id="v-s1"></span></div>
+      <div class="row"><label>最大粒子数</label><input type="range" id="s-max" min="50" max="2000" value="600"><span class="val" id="v-max"></span></div>
+      <div class="row">
+        <label>颜色渐变</label>
+        <input type="color" id="c0" value="#ffffbe">
+        <input type="color" id="c1" value="#ff622c">
+        <span class="val" style="width:auto">起 → 末</span>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="k-glow" checked> 发光叠加</label>
+        <label><input type="checkbox" id="k-follow" checked> 跟随鼠标</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>配置 JSON（emitter config）</h2>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div class="btns">
+        <button id="b-copy">复制</button>
+        <button id="b-dl">下载</button>
+        <button id="b-apply" class="primary">应用粘贴的 JSON</button>
+      </div>
+      <p class="note">
+        兼容两种格式：本页导出的 v5 config 可直接用于
+        <b>new PIXI.particles.Emitter(container, config)</b>；
+        粘贴官方在线编辑器导出的旧版 (v4) JSON 也能识别，会自动走
+        <b>upgradeConfig()</b> 升级。贴图占位符 <b>"soft"</b> 会在运行时替换为程序生成的柔光圆点。
+      </p>
+    </section>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="vendor/pixi.min.js"></script>
+  <script src="vendor/particle-emitter.min.js"></script>
+  <script>
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  /* ---------- Pixi 应用 ---------- */
+  const stageEl = $('stage');
+  const app = new PIXI.Application({
+    resizeTo: stageEl,
+    backgroundAlpha: 0,
+    antialias: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    autoDensity: true,
+  });
+  stageEl.appendChild(app.view);
+  const layer = new PIXI.Container();
+  app.stage.addChild(layer);
+
+  /* 程序生成柔光圆点贴图：径向渐变白→透明，靠 color 行为染色 */
+  const softTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,.45)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+    return PIXI.Texture.from(c);
+  })();
+
+  const W = () => app.renderer.screen.width;
+  const H = () => app.renderer.screen.height;
+
+  /* ---------- 三个预设（@pixi/particle-emitter v5 config，贴图用 "soft" 占位） ---------- */
+  const PRESETS = {
+    flame: {
+      hint: '移动鼠标看火焰跟随',
+      pos: () => ({ x: W() / 2, y: H() * 0.68 }),
+      follow: true,
+      config: {
+        lifetime: { min: 0.42, max: 0.75 },
+        frequency: 0.0035,
+        spawnChance: 1, particlesPerWave: 1,
+        emitterLifetime: -1, maxParticles: 600,
+        pos: { x: 0, y: 0 }, addAtBack: false,
+        behaviors: [
+          { type: 'alpha', config: { alpha: { list: [ { value: 0.62, time: 0 }, { value: 0.28, time: 0.72 }, { value: 0, time: 1 } ] } } },
+          { type: 'scale', config: { scale: { list: [ { value: 0.5, time: 0 }, { value: 1.15, time: 1 } ] }, minMult: 0.6 } },
+          { type: 'color', config: { color: { list: [ { value: 'ffffbe', time: 0 }, { value: 'ff622c', time: 0.55 }, { value: '8a1f0f', time: 1 } ] } } },
+          { type: 'moveSpeed', config: { speed: { list: [ { value: 210, time: 0 }, { value: 80, time: 1 } ] } } },
+          { type: 'rotationStatic', config: { min: 250, max: 290 } },
+          { type: 'spawnShape', config: { type: 'torus', data: { x: 0, y: 0, radius: 16, innerRadius: 0, affectRotation: false } } },
+          { type: 'textureSingle', config: { texture: 'soft' } },
+          { type: 'blendMode', config: { blendMode: 'add' } },
+        ],
+      },
+    },
+    snow: {
+      hint: '雪从画布顶端整行飘落',
+      pos: () => ({ x: 0, y: -12 }),
+      follow: false,
+      config: {
+        lifetime: { min: 5, max: 9 },
+        frequency: 0.05,
+        spawnChance: 1, particlesPerWave: 1,
+        emitterLifetime: -1, maxParticles: 400,
+        pos: { x: 0, y: 0 }, addAtBack: false,
+        behaviors: [
+          { type: 'alpha', config: { alpha: { list: [ { value: 0.9, time: 0 }, { value: 0.35, time: 1 } ] } } },
+          { type: 'scale', config: { scale: { list: [ { value: 0.22, time: 0 }, { value: 0.14, time: 1 } ] }, minMult: 0.4 } },
+          { type: 'color', config: { color: { list: [ { value: 'ffffff', time: 0 }, { value: 'cfe4ff', time: 1 } ] } } },
+          { type: 'moveSpeed', config: { speed: { list: [ { value: 95, time: 0 }, { value: 55, time: 1 } ] } } },
+          { type: 'rotationStatic', config: { min: 78, max: 102 } },
+          { type: 'spawnShape', config: { type: 'rect', data: { x: 0, y: 0, w: 800, h: 1 } } }, // w 在重建时按画布宽度覆盖
+          { type: 'textureSingle', config: { texture: 'soft' } },
+          { type: 'blendMode', config: { blendMode: 'normal' } },
+        ],
+      },
+    },
+    burst: {
+      hint: '点击画布任意处，放一发星尘 ✨',
+      pos: () => ({ x: W() / 2, y: H() * 0.42 }),
+      follow: false,
+      config: {
+        lifetime: { min: 0.7, max: 1.4 },
+        frequency: 0.0006,
+        spawnChance: 1, particlesPerWave: 1,
+        emitterLifetime: 0.12, maxParticles: 280,
+        pos: { x: 0, y: 0 }, addAtBack: false,
+        behaviors: [
+          { type: 'alpha', config: { alpha: { list: [ { value: 1, time: 0 }, { value: 0.9, time: 0.6 }, { value: 0, time: 1 } ] } } },
+          { type: 'scale', config: { scale: { list: [ { value: 0.38, time: 0 }, { value: 0.08, time: 1 } ] }, minMult: 0.5 } },
+          { type: 'color', config: { color: { list: [ { value: 'ffd166', time: 0 }, { value: 'ff9f43', time: 0.5 }, { value: 'ef476f', time: 1 } ] } } },
+          { type: 'moveAcceleration', config: { accel: { x: 0, y: 620 }, minStart: 340, maxStart: 640, rotate: false } },
+          { type: 'spawnShape', config: { type: 'torus', data: { x: 0, y: 0, radius: 8, innerRadius: 0, affectRotation: true } } },
+          { type: 'textureSingle', config: { texture: 'soft' } },
+          { type: 'blendMode', config: { blendMode: 'add' } },
+        ],
+      },
+    },
+  };
+
+  /* ---------- 状态 ---------- */
+  let presetKey = 'flame';
+  let cfg = structuredClone(PRESETS.flame.config); // 可序列化：贴图始终是 "soft" 字符串
+  let emitter = null;
+  let follow = true;
+  let lastPos = { x: 0, y: 0 };
+
+  const getB = (c, type) => c.behaviors.find(b => b.type === type);
+
+  /* 把存储态 config（贴图为字符串）实例化为可运行 config */
+  function runnableConfig(c) {
+    const r = structuredClone(c);
+    for (const b of r.behaviors) {
+      if (b.type === 'textureSingle') b.config.texture = softTex;
+      if (b.type === 'textureRandom') b.config.textures = [softTex];
+    }
+    // 雪落：出生矩形铺满当前画布宽度
+    if (presetKey === 'snow') {
+      const shape = r.behaviors.find(b => b.type === 'spawnShape');
+      if (shape && shape.config.type === 'rect') { shape.config.data.x = 0; shape.config.data.w = W(); }
+    }
+    return r;
+  }
+
+  function rebuild(atX, atY) {
+    if (emitter) { emitter.destroy(); emitter = null; }
+    emitter = new PIXI.particles.Emitter(layer, runnableConfig(cfg));
+    const p = (atX != null) ? { x: atX, y: atY } : PRESETS[presetKey].pos();
+    lastPos = p;
+    emitter.updateOwnerPos(p.x, p.y);
+    emitter.emit = true;
+    refreshJSON();
+  }
+
+  /* ---------- 主循环 ---------- */
+  let statTimer = 0;
+  app.ticker.add(() => {
+    if (emitter) emitter.update(app.ticker.deltaMS / 1000);
+    statTimer += app.ticker.deltaMS;
+    if (statTimer > 250) {
+      statTimer = 0;
+      $('hud').textContent = `FPS ${Math.round(app.ticker.FPS)} · 粒子 ${emitter ? emitter.particleCount : 0}`;
+    }
+  });
+
+  /* ---------- 交互：跟随 / 点击爆发 ---------- */
+  function canvasPos(ev) {
+    const r = app.view.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  }
+  app.view.addEventListener('pointermove', ev => {
+    if (!follow || !emitter) return;
+    const p = canvasPos(ev);
+    lastPos = p;
+    emitter.updateOwnerPos(p.x, p.y);
+  });
+  app.view.addEventListener('pointerdown', ev => {
+    const p = canvasPos(ev);
+    if (cfg.emitterLifetime > 0) rebuild(p.x, p.y);          // 一次性预设：原地重放
+    else { lastPos = p; emitter && emitter.updateOwnerPos(p.x, p.y); } // 持续预设：挪过去
+  });
+
+  /* ---------- 预设切换 ---------- */
+  document.querySelectorAll('.preset').forEach(el => {
+    el.addEventListener('click', () => {
+      document.querySelector('.preset.active').classList.remove('active');
+      el.classList.add('active');
+      presetKey = el.dataset.p;
+      cfg = structuredClone(PRESETS[presetKey].config);
+      follow = PRESETS[presetKey].follow;
+      $('k-follow').checked = follow;
+      $('hint').textContent = PRESETS[presetKey].hint;
+      syncSliders();
+      rebuild();
+    });
+  });
+
+  /* ---------- 滑杆 ↔ 配置 ---------- */
+  const freqFromSlider = v => Math.exp(Math.log(0.0005) + (v / 100) * (Math.log(0.1) - Math.log(0.0005)));
+  const sliderFromFreq = f => Math.round((Math.log(f) - Math.log(0.0005)) / (Math.log(0.1) - Math.log(0.0005)) * 100);
+
+  function syncSliders() {
+    $('s-freq').value = Math.max(0, Math.min(100, sliderFromFreq(cfg.frequency)));
+    $('s-life').value = Math.round(cfg.lifetime.max * 100);
+    const ms = getB(cfg, 'moveSpeed'), ma = getB(cfg, 'moveAcceleration');
+    $('s-speed').value = ms ? Math.round(ms.config.speed.list[0].value)
+                       : ma ? Math.round((ma.config.minStart + ma.config.maxStart) / 2) : 100;
+    $('r-grav').classList.toggle('disabled', !ma);
+    if (ma) $('s-grav').value = Math.round(ma.config.accel.y);
+    const sc = getB(cfg, 'scale');
+    if (sc) {
+      $('s-s0').value = Math.round(sc.config.scale.list[0].value * 100);
+      $('s-s1').value = Math.round(sc.config.scale.list.at(-1).value * 100);
+    }
+    $('s-max').value = cfg.maxParticles;
+    const co = getB(cfg, 'color');
+    if (co) {
+      $('c0').value = '#' + co.config.color.list[0].value.replace('#', '');
+      $('c1').value = '#' + co.config.color.list.at(-1).value.replace('#', '');
+    }
+    const bm = getB(cfg, 'blendMode');
+    $('k-glow').checked = !!bm && bm.config.blendMode === 'add';
+    updateVals();
+  }
+
+  function updateVals() {
+    $('v-freq').textContent = Math.round(1 / cfg.frequency) + '/s';
+    $('v-life').textContent = cfg.lifetime.max.toFixed(1) + 's';
+    const ms = getB(cfg, 'moveSpeed'), ma = getB(cfg, 'moveAcceleration');
+    $('v-speed').textContent = ms ? Math.round(ms.config.speed.list[0].value)
+                              : ma ? Math.round((ma.config.minStart + ma.config.maxStart) / 2) : '–';
+    $('v-grav').textContent = ma ? Math.round(ma.config.accel.y) : '–';
+    const sc = getB(cfg, 'scale');
+    $('v-s0').textContent = sc ? sc.config.scale.list[0].value.toFixed(2) : '–';
+    $('v-s1').textContent = sc ? sc.config.scale.list.at(-1).value.toFixed(2) : '–';
+    $('v-max').textContent = cfg.maxParticles;
+  }
+
+  function onSlider() {
+    cfg.frequency = freqFromSlider(+$('s-freq').value);
+    const lifeMax = +$('s-life').value / 100;
+    cfg.lifetime = { min: Math.max(0.05, lifeMax * 0.6), max: lifeMax };
+    const ms = getB(cfg, 'moveSpeed'), ma = getB(cfg, 'moveAcceleration');
+    const sp = +$('s-speed').value;
+    if (ms) {
+      ms.config.speed.list[0].value = sp;
+      if (ms.config.speed.list.length > 1) ms.config.speed.list.at(-1).value = sp * 0.45;
+    }
+    if (ma) {
+      ma.config.minStart = sp * 0.8; ma.config.maxStart = sp * 1.2;
+      ma.config.accel.y = +$('s-grav').value;
+    }
+    const sc = getB(cfg, 'scale');
+    if (sc) {
+      sc.config.scale.list[0].value = +$('s-s0').value / 100;
+      sc.config.scale.list.at(-1).value = +$('s-s1').value / 100;
+    }
+    cfg.maxParticles = +$('s-max').value;
+    const co = getB(cfg, 'color');
+    if (co) {
+      co.config.color.list[0].value = $('c0').value.slice(1);
+      co.config.color.list.at(-1).value = $('c1').value.slice(1);
+    }
+    let bm = getB(cfg, 'blendMode');
+    if (!bm) { bm = { type: 'blendMode', config: { blendMode: 'normal' } }; cfg.behaviors.push(bm); }
+    bm.config.blendMode = $('k-glow').checked ? 'add' : 'normal';
+    updateVals();
+    rebuild(lastPos.x, lastPos.y);
+  }
+  ['s-freq','s-life','s-speed','s-grav','s-s0','s-s1','s-max','c0','c1','k-glow'].forEach(id =>
+    $(id).addEventListener('input', onSlider));
+  $('k-follow').addEventListener('input', () => { follow = $('k-follow').checked; });
+
+  /* ---------- JSON 导入导出 ---------- */
+  function refreshJSON() { $('json').value = JSON.stringify(cfg, null, 2); }
+
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg; t.style.opacity = 1;
+    clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, 1800);
+  }
+
+  $('b-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('json').value); toast('已复制到剪贴板'); }
+    catch { $('json').select(); document.execCommand('copy'); toast('已复制'); }
+  });
+
+  $('b-dl').addEventListener('click', () => {
+    const blob = new Blob([$('json').value], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `particle-${presetKey}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('已下载 ' + a.download);
+  });
+
+  $('b-apply').addEventListener('click', () => {
+    let parsed;
+    try { parsed = JSON.parse($('json').value); }
+    catch (e) { toast('JSON 解析失败：' + e.message); return; }
+    try {
+      if (!parsed.behaviors) {
+        // 官方在线编辑器导出的旧版 (v4) 格式 → 自动升级
+        parsed = PIXI.particles.upgradeConfig(parsed, [softTex]);
+        toast('已识别 v4 编辑器格式，upgradeConfig 升级成功');
+      } else {
+        toast('已应用 v5 配置');
+      }
+      // 归一化贴图为可序列化占位符
+      parsed.behaviors = parsed.behaviors.filter(b => b.type !== 'textureRandom' || true);
+      for (const b of parsed.behaviors) {
+        if (b.type === 'textureSingle') b.config.texture = 'soft';
+        if (b.type === 'textureRandom') { b.type = 'textureSingle'; b.config = { texture: 'soft' }; }
+      }
+      cfg = parsed;
+      syncSliders();
+      rebuild();
+    } catch (e) { toast('配置无法应用：' + e.message); }
+  });
+
+  /* ---------- 画布尺寸变化：重铺雪的出生区 ---------- */
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => rebuild(), 300);
+  });
+
+  /* ---------- 启动 ---------- */
+  syncSliders();
+  rebuild();
+
+  /* 调试句柄（headless 验证 / 控制台把玩用） */
+  window.__lab = {
+    app,
+    get emitter() { return emitter; },
+    get cfg() { return cfg; },
+    get preset() { return presetKey; },
+    rebuild,
+  };
+  </script>
+</body>
+</html>
